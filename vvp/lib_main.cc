@@ -431,3 +431,143 @@ int vvp_run(const char *design_path)
 
       return vvp_return_value;
 }
+
+struct vvp_run_var 
+{
+	struct rusage cycles[3];
+};
+
+void* vvp_create_run_var(void)
+{
+	struct vvp_run_var* var = new struct vvp_run_var;
+	return var;
+}
+
+void vvp_destroy_run_var(void* var)
+{
+	struct vvp_run_var* run_var = (struct vvp_run_var*) var;
+	delete run_var;
+}
+
+int vvp_run_before(const char *design_path, void* var)
+{
+	printf("vvp_run_pre\n");
+	struct vvp_run_var* run_var = (struct vvp_run_var*) var;
+	// struct rusage cycles[3];
+	int ret_cd;
+
+	(void)COPYRIGHT;
+	if (vvp_used++ != 1)
+	{
+		if (vvp_used == 1)
+			fprintf(stderr, "vvp_init() has not been called\n");
+		else
+			report_used();
+		return 1;
+	}
+	++vvp_used;
+
+	ret_cd = compile_design(design_path);
+	destroy_lexor();
+	print_vpi_call_errors();
+	if (ret_cd)
+		return ret_cd;
+
+	if (!have_ivl_version)
+	{
+		if (verbose_flag)
+			vpi_mcd_printf(1, "... ");
+		vpi_mcd_printf(1, "Warning: vvp input file may not be correct "
+						  "version!\n");
+	}
+
+	if (verbose_flag)
+	{
+		vpi_mcd_printf(1, "Compile cleanup...\n");
+	}
+
+	compile_cleanup();
+
+	if (compile_errors > 0)
+	{
+		vpi_mcd_printf(1, "%s: Program not runnable, %u errors.\n",
+					   design_path, compile_errors);
+		final_cleanup();
+		return compile_errors;
+	}
+
+	if (verbose_flag)
+	{
+		vpi_mcd_printf(1, " ... %8lu functors (net_fun pool=%zu bytes)\n",
+					   count_functors, vvp_net_fun_t::heap_total());
+		vpi_mcd_printf(1, "           %8lu logic\n", count_functors_logic);
+		vpi_mcd_printf(1, "           %8lu bufif\n", count_functors_bufif);
+		vpi_mcd_printf(1, "           %8lu resolv\n", count_functors_resolv);
+		vpi_mcd_printf(1, "           %8lu signals\n", count_functors_sig);
+		vpi_mcd_printf(1, " ... %8lu filters (net_fil pool=%zu bytes)\n",
+					   count_filters, vvp_net_fil_t::heap_total());
+		vpi_mcd_printf(1, " ... %8lu opcodes (%zu bytes)\n",
+					   count_opcodes, size_opcodes);
+		vpi_mcd_printf(1, " ... %8lu nets\n", count_vpi_nets);
+		vpi_mcd_printf(1, " ... %8lu vvp_nets (%zu bytes)\n",
+					   count_vvp_nets, size_vvp_nets);
+		vpi_mcd_printf(1, " ... %8lu arrays (%lu words)\n",
+					   count_net_arrays, count_net_array_words);
+		vpi_mcd_printf(1, " ... %8lu memories\n",
+					   count_var_arrays + count_real_arrays);
+		vpi_mcd_printf(1, "           %8lu logic (%lu words)\n",
+					   count_var_arrays, count_var_array_words);
+		vpi_mcd_printf(1, "           %8lu real (%lu words)\n",
+					   count_real_arrays, count_real_array_words);
+		vpi_mcd_printf(1, " ... %8lu scopes\n", count_vpi_scopes);
+	}
+
+	if (verbose_flag)
+	{
+		my_getrusage(run_var->cycles + 1);
+		print_rusage(run_var->cycles + 1, run_var->cycles + 0);
+		vpi_mcd_printf(1, "Running ...\n");
+	}
+
+	return vvp_return_value;
+}
+
+
+void vvp_run_proc(void)
+{
+	schedule_simulate();
+}
+
+int vvp_run_after(void* var)
+{
+	struct vvp_run_var* run_var = (struct vvp_run_var*) var;
+	if (verbose_flag)
+	{
+		my_getrusage(run_var->cycles + 2);
+		print_rusage(run_var->cycles + 2, run_var->cycles + 1);
+
+		vpi_mcd_printf(1, "Event counts:\n");
+		vpi_mcd_printf(1, "    %8lu time steps (pool=%lu)\n",
+					   count_time_events, count_time_pool());
+		vpi_mcd_printf(1, "    %8lu thread schedule events\n",
+					   count_thread_events);
+		vpi_mcd_printf(1, "    %8lu assign events\n",
+					   count_assign_events);
+		vpi_mcd_printf(1, "             ...assign(vec4) pool=%lu\n",
+					   count_assign4_pool());
+		vpi_mcd_printf(1, "             ...assign(vec8) pool=%lu\n",
+					   count_assign8_pool());
+		vpi_mcd_printf(1, "             ...assign(real) pool=%lu\n",
+					   count_assign_real_pool());
+		vpi_mcd_printf(1, "             ...assign(word) pool=%lu\n",
+					   count_assign_aword_pool());
+		vpi_mcd_printf(1, "             ...assign(word/r) pool=%lu\n",
+					   count_assign_arword_pool());
+		vpi_mcd_printf(1, "    %8lu other events (pool=%lu)\n",
+					   count_gen_events, count_gen_pool());
+	}
+
+	final_cleanup();
+
+	return vvp_return_value;
+}

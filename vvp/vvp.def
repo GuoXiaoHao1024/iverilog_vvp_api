@@ -46,3 +46,17 @@ vpip_format_strength
 vpip_make_systf_system_defined
 vpip_mcd_rawwrite
 vpip_set_return_value
+vvp_init
+vvp_run
+vvp_create_run_var;
+vvp_destroy_run_var;
+vvp_run_before
+vvp_run_proc
+vvp_run_after
+vvp_set_stop_is_finish
+vvp_set_quiet_flag
+vvp_set_verbose_flag
+vvp_no_signals
+vpip_load_module
+vpip_add_module_path
+vpip_clear_module_paths

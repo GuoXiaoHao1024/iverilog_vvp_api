@@ -61,6 +61,16 @@ extern void vvp_init(const char *logfile_name, int argc, char*argv[]);
 
 extern int vvp_run(const char *design_path);
 
+extern void* vvp_create_run_var(void);
+
+extern void vvp_destroy_run_var(void* var);
+
+extern int vvp_run_before(const char *design_path, void* var);
+
+extern void vvp_run_proc(void);
+
+extern int vvp_run_after(void* var);
+
 /* vpip_load_module(module_name) may be called after vvp_init() and before
  * vvp_run() to load and initialise a VPI module. It is equivalent to
  * vvp's "-m" option.  If the module_name contains a directory separator

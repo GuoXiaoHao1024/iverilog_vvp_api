@@ -1144,6 +1144,7 @@ void schedule_simulate(void)
 	    vpi_mcd_printf(1, " ...propagate initialization events\n");
       }
 
+      static int s_cnt = 0;
 	// Execute initialization events.
       while (schedule_init_list) {
 	    struct event_s*cur = schedule_init_list->next;
@@ -1153,6 +1154,8 @@ void schedule_simulate(void)
 		  schedule_init_list->next = cur->next;
 	    }
 	    cur->run_run();
+          printf("s_cnt = %d\n", s_cnt);
+          s_cnt++;
 	    delete cur;
       }
 
@@ -1201,7 +1204,7 @@ void schedule_simulate(void)
 			     << schedule_time << endl;
 		  }
 		  ctim->delay = 0;
-
+              printf("%s::%s::%d\n", __FILE__, __FUNCTION__, __LINE__);
 		  vpiNextSimTime();
 		    // Process the cbAtStartOfSimTime callbacks.
 		  while (ctim->start) {

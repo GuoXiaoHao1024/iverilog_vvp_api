@@ -52,6 +52,7 @@ int main(int argc, char*argv[])
       int opt;
       unsigned flag_errors = 0;
       const char *logfile_name = 0x0;
+	  printf("Change by Guo!!!\n");
 
       while ((opt = getopt(argc, argv, "+hil:M:m:nNqsvV")) != EOF) switch (opt) {
          case 'h':
@@ -143,6 +144,6 @@ int main(int argc, char*argv[])
 
       for (unsigned idx = 0 ;  idx < module_cnt ;  idx += 1)
 	    vpip_load_module(module_tab[idx]);
-
+	  printf("argv[optind] = %s\n", argv[optind]);
       return vvp_run(argv[optind]);
 }
