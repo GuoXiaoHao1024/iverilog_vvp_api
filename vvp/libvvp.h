@@ -67,7 +67,11 @@ extern void vvp_destroy_run_var(void* var);
 
 extern int vvp_run_before(const char *design_path, void* var);
 
-extern void vvp_run_proc(void);
+/* vvp_run_proc() executes at most one complete simulation time slot.
+ * It returns 1 if there are more time slots to run, and 0 once the
+ * simulation has fully completed its scheduler/postsim phase.
+ */
+extern int vvp_run_proc(void);
 
 extern int vvp_run_after(void* var);
 

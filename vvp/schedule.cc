@@ -1082,6 +1082,10 @@ static bool sim_at_rosync = false;
 bool schedule_at_rosync(void)
 { return sim_at_rosync; }
 
+static bool schedule_simulation_started = false;
+static bool schedule_simulation_finalized = false;
+static bool schedule_run_finals = false;
+
 /*
  * The scheduler uses this function to drain the rosync events of the
  * current time. The ctim object is still in the event queue, because
@@ -1126,173 +1130,219 @@ static void run_rosync(struct event_time_s*ctim)
       }
 }
 
-void schedule_simulate(void)
+static void run_init_events(void)
 {
-      bool run_finals;
-      sim_started = false;
+      while (schedule_init_list) {
+          struct event_s*cur = schedule_init_list->next;
+          if (cur->next == cur) {
+              schedule_init_list = 0;
+          } else {
+              schedule_init_list->next = cur->next;
+          }
+          cur->run_run();
+          delete cur;
+      }
+}
 
+static void run_start_events(struct event_time_s*ctim)
+{
+      while (ctim->start) {
+          struct event_s*cur = ctim->start->next;
+          if (cur->next == cur) {
+              ctim->start = 0;
+          } else {
+              ctim->start->next = cur->next;
+          }
+          cur->run_run();
+          delete cur;
+      }
+}
+
+static bool advance_event_queues(struct event_time_s*ctim)
+{
+      if (ctim->active == 0) {
+          ctim->active = ctim->inactive;
+          ctim->inactive = 0;
+
+          if (ctim->active == 0) {
+              ctim->active = ctim->nbassign;
+              ctim->nbassign = 0;
+
+              if (ctim->active == 0) {
+                  ctim->active = ctim->rwsync;
+                  ctim->rwsync = 0;
+
+                  /* If out of rw events, then run the rosync
+                     events and delete this time step. This also
+                     deletes threads as needed. */
+                  if (ctim->active == 0) {
+                        run_rosync(ctim);
+                        sched_list = ctim->next;
+                        delete ctim;
+                        return false;
+                  }
+              }
+          }
+      }
+
+      return true;
+}
+
+void schedule_simulate_begin(void)
+{
+      if (schedule_simulation_started || schedule_simulation_finalized)
+          return;
+
+      sim_started = false;
       schedule_time = 0;
 
       if (verbose_flag) {
-	    vpi_mcd_printf(1, " ...execute EndOfCompile callbacks\n");
+          vpi_mcd_printf(1, " ...execute EndOfCompile callbacks\n");
       }
 
-      // Execute end of compile callbacks
       vpiEndOfCompile();
 
       if (verbose_flag) {
-	    vpi_mcd_printf(1, " ...propagate initialization events\n");
+          vpi_mcd_printf(1, " ...propagate initialization events\n");
       }
 
-      static int s_cnt = 0;
-	// Execute initialization events.
-      while (schedule_init_list) {
-	    struct event_s*cur = schedule_init_list->next;
-	    if (cur->next == cur) {
-		  schedule_init_list = 0;
-	    } else {
-		  schedule_init_list->next = cur->next;
-	    }
-	    cur->run_run();
-          printf("s_cnt = %d\n", s_cnt);
-          s_cnt++;
-	    delete cur;
-      }
+      run_init_events();
 
       sim_started = true;
 
       if (verbose_flag) {
-	    vpi_mcd_printf(1, " ...execute StartOfSim callbacks\n");
+          vpi_mcd_printf(1, " ...execute StartOfSim callbacks\n");
       }
 
-      // Execute start of simulation callbacks
       vpiStartOfSim();
 
       signals_capture();
 
       if (verbose_flag) {
-	    vpi_mcd_printf(1, " ...run scheduler\n");
+          vpi_mcd_printf(1, " ...run scheduler\n");
       }
 
-      // If there were no compiletf, etc. errors then we are going to
-      // process events and when done run the final blocks.
-      run_finals = schedule_runnable;
+      schedule_run_finals = schedule_runnable;
+      schedule_simulation_started = true;
+}
 
-      if (schedule_runnable) while (sched_list) {
+void schedule_simulate_end(void)
+{
+      if (!schedule_simulation_started || schedule_simulation_finalized)
+          return;
 
-	    if (schedule_stopped_flag) {
-		  schedule_stopped_flag = false;
-		  stop_handler(0);
-		  // You can finish from the debugger without a time change.
-		  if (!schedule_runnable) break;
-		  continue;
-	    }
-
-	      /* ctim is the current time step. */
-	    struct event_time_s* ctim = sched_list;
-
-	      /* If the time is advancing, then first run the
-		 postponed sync events. Run them all. */
-	    if (ctim->delay > 0) {
-
-		  if (!schedule_runnable) break;
-		  schedule_time += ctim->delay;
-		    /* When the design is being traced (we are emitting
-		     * file/line information) also print any time changes. */
-		  if (show_file_line) {
-			cerr << "Advancing to simulation time: "
-			     << schedule_time << endl;
-		  }
-		  ctim->delay = 0;
-              printf("%s::%s::%d\n", __FILE__, __FUNCTION__, __LINE__);
-		  vpiNextSimTime();
-		    // Process the cbAtStartOfSimTime callbacks.
-		  while (ctim->start) {
-			struct event_s*cur = ctim->start->next;
-			if (cur->next == cur) {
-			      ctim->start = 0;
-			} else {
-			      ctim->start->next = cur->next;
-			}
-			cur->run_run();
-			delete (cur);
-		  }
-	    }
-
-
-	      /* If there are no more active events, advance the event
-		 queues. If there are not events at all, then release
-		 the event_time object. */
-	    if (ctim->active == 0) {
-		  ctim->active = ctim->inactive;
-		  ctim->inactive = 0;
-
-		  if (ctim->active == 0) {
-			ctim->active = ctim->nbassign;
-			ctim->nbassign = 0;
-
-			if (ctim->active == 0) {
-			      ctim->active = ctim->rwsync;
-			      ctim->rwsync = 0;
-
-				/* If out of rw events, then run the rosync
-				   events and delete this time step. This also
-				   deletes threads as needed. */
-			      if (ctim->active == 0) {
-				    run_rosync(ctim);
-				    sched_list = ctim->next;
-				    delete ctim;
-				    continue;
-			      }
-			}
-		  }
-	    }
-
-	      /* Pull the first item off the list. If this is the last
-		 cell in the list, then clear the list. Execute that
-		 event type, and delete it. */
-	    struct event_s*cur = ctim->active->next;
-	    if (cur->next == cur) {
-		  ctim->active = 0;
-	    } else {
-		  ctim->active->next = cur->next;
-	    }
-
-	    if (schedule_single_step_flag) {
-		  cur->single_step_display();
-		  schedule_stopped_flag = true;
-		  schedule_single_step_flag = false;
-	    }
-
-	    cur->run_run();
-
-	    delete (cur);
-      }
-
-	// Execute final events.
-      schedule_runnable = run_finals;
+      // Execute final events.
+      schedule_runnable = schedule_run_finals;
       while (schedule_runnable && schedule_final_list) {
-	    struct event_s*cur = schedule_final_list->next;
-	    if (cur->next == cur) {
-		  schedule_final_list = 0;
-	    } else {
-		  schedule_final_list->next = cur->next;
-	    }
-	    cur->run_run();
-	    delete cur;
+          struct event_s*cur = schedule_final_list->next;
+          if (cur->next == cur) {
+              schedule_final_list = 0;
+          } else {
+              schedule_final_list->next = cur->next;
+          }
+          cur->run_run();
+          delete cur;
       }
 
       signals_revert();
 
       if (verbose_flag) {
-	    vpi_mcd_printf(1, " ...execute Postsim callbacks\n");
+          vpi_mcd_printf(1, " ...execute Postsim callbacks\n");
       }
 
-      // Execute post-simulation callbacks
       vpiPostsim();
 #ifdef CHECK_WITH_VALGRIND
       schedule_delete();
 #endif
+
+      sim_started = false;
+      schedule_simulation_started = false;
+      schedule_simulation_finalized = true;
+}
+
+schedule_step_status_t schedule_simulate_step(void)
+{
+      if (schedule_simulation_finalized)
+          return SCHEDULE_STEP_FINISHED;
+
+      if (!schedule_simulation_started)
+          schedule_simulate_begin();
+
+      while (sched_list) {
+
+          if (schedule_stopped_flag) {
+              schedule_stopped_flag = false;
+              stop_handler(0);
+              if (!schedule_runnable)
+                  break;
+              continue;
+          }
+
+            /* ctim is the current time step. */
+          struct event_time_s* ctim = sched_list;
+
+            /* If the time is advancing, then first run the
+             postponed sync events. Run them all. */
+          if (ctim->delay > 0) {
+
+              if (!schedule_runnable)
+                  break;
+              schedule_time += ctim->delay;
+                /* When the design is being traced (we are emitting
+                 * file/line information) also print any time changes. */
+              if (show_file_line) {
+                  cerr << "Advancing to simulation time: "
+                       << schedule_time << endl;
+              }
+              ctim->delay = 0;
+              vpiNextSimTime();
+              run_start_events(ctim);
+          }
+
+          while (sched_list == ctim) {
+              if (!advance_event_queues(ctim))
+                  break;
+
+                /* Pull the first item off the list. If this is the last
+                   cell in the list, then clear the list. Execute that
+                   event type, and delete it. */
+              struct event_s*cur = ctim->active->next;
+              if (cur->next == cur) {
+                  ctim->active = 0;
+              } else {
+                  ctim->active->next = cur->next;
+              }
+
+              if (schedule_single_step_flag) {
+                  cur->single_step_display();
+                  schedule_stopped_flag = true;
+                  schedule_single_step_flag = false;
+              }
+
+              cur->run_run();
+
+              delete cur;
+          }
+
+          if (!sched_list || (sched_list != ctim)) {
+              if ((!schedule_runnable && (sched_list == 0 || sched_list->delay > 0))
+                  || (sched_list == 0)) {
+                  schedule_simulate_end();
+                  return SCHEDULE_STEP_FINISHED;
+              }
+              return SCHEDULE_STEP_ACTIVE;
+          }
+      }
+
+      schedule_simulate_end();
+      return SCHEDULE_STEP_FINISHED;
+}
+
+void schedule_simulate(void)
+{
+      schedule_simulate_begin();
+      while (schedule_simulate_step() == SCHEDULE_STEP_ACTIVE)
+          ;
 }
 
 #ifdef CHECK_WITH_VALGRIND

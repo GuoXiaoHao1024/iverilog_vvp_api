@@ -166,11 +166,19 @@ struct vvp_gen_event_s
       virtual void single_step_display(void);
 };
 
+typedef enum schedule_step_status_e {
+	SCHEDULE_STEP_FINISHED = 0,
+	SCHEDULE_STEP_ACTIVE = 1
+} schedule_step_status_t;
+
 /*
  * This runs the simulator. It runs until all the functors run out or
  * the simulation is otherwise finished.
  */
 extern void schedule_simulate(void);
+extern void schedule_simulate_begin(void);
+extern schedule_step_status_t schedule_simulate_step(void);
+extern void schedule_simulate_end(void);
 
 /*
  * Get the current absolute simulation time. This is not used

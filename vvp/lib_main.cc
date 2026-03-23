@@ -533,9 +533,9 @@ int vvp_run_before(const char *design_path, void* var)
 }
 
 
-void vvp_run_proc(void)
+int vvp_run_proc(void)
 {
-	schedule_simulate();
+	return schedule_simulate_step();
 }
 
 int vvp_run_after(void* var)
