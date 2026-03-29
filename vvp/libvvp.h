@@ -12,6 +12,7 @@ extern "C" {
 #endif
 
 #include <stdbool.h>
+#include "vpi_user.h"
 
 /* vvp_set_stop_is_finish(true, 0) is equivalent to vvp's "-n" option.
  * vvp_set_stop_is_finish(true, 1) is equivalent to vvp's "-N" option.
@@ -74,6 +75,23 @@ extern int vvp_run_before(const char *design_path, void* var);
 extern int vvp_run_proc(void);
 
 extern int vvp_run_after(void* var);
+
+/* Look up an object by hierarchical name and read its value.
+ *
+ * `name` should be a VPI hierarchical path (for example "top.u0.reg_a").
+ * `value->format` can be pre-filled by caller, or pass `format` to override.
+ * Returns 1 on success, 0 on failure.
+ */
+extern int vvp_get_value(const char*name, int format, p_vpi_value value);
+
+/* Look up an object by hierarchical name and set its value.
+ *
+ * `name` should be a VPI hierarchical path (for example "top.u0.reg_a").
+ * `value` follows standard VPI put-value semantics.
+ * `flags` are passed to vpi_put_value (for example vpiNoDelay/vpiForceFlag).
+ * Returns 1 on success, 0 on failure.
+ */
+extern int vvp_set_value(const char*name, p_vpi_value value, PLI_INT32 flags);
 
 /* vpip_load_module(module_name) may be called after vvp_init() and before
  * vvp_run() to load and initialise a VPI module. It is equivalent to

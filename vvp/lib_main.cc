@@ -571,3 +571,46 @@ int vvp_run_after(void* var)
 
 	return vvp_return_value;
 }
+
+int vvp_get_value(const char* name, int format, p_vpi_value value)
+{
+	if (!name || !value)
+		return 0;
+
+	vpi_mode_t save_mode = vpi_mode_flag;
+	if (vpi_mode_flag == VPI_MODE_NONE)
+		vpi_mode_flag = VPI_MODE_CALLTF;
+
+	vpiHandle obj = vpi_handle_by_name(name, 0);
+	if (!obj) {
+		vpi_mode_flag = save_mode;
+		return 0;
+	}
+
+	if (format != 0)
+		value->format = format;
+
+	vpi_get_value(obj, value);
+	vpi_mode_flag = save_mode;
+	return 1;
+}
+
+int vvp_set_value(const char* name, p_vpi_value value, PLI_INT32 flags)
+{
+	if (!name || !value)
+		return 0;
+
+	vpi_mode_t save_mode = vpi_mode_flag;
+	if (vpi_mode_flag == VPI_MODE_NONE)
+		vpi_mode_flag = VPI_MODE_CALLTF;
+
+	vpiHandle obj = vpi_handle_by_name(name, 0);
+	if (!obj) {
+		vpi_mode_flag = save_mode;
+		return 0;
+	}
+
+	vpi_put_value(obj, value, 0, flags);
+	vpi_mode_flag = save_mode;
+	return 1;
+}
