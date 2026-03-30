@@ -678,14 +678,7 @@ void process_timescale(const char*ts_string)
       fprintf(iconfig_file, "timescale:%s\n", ts_string);
 }
 
-/*
- * This function is called while processing a file name in a command
- * file, or a file name on the command line. Look to see if there is a
- * .sft or .vpi suffix, and if so pass that as a sys_func or module
- * file. Otherwise, it is a Verilog source file to be written into the
- * file list.
- */
-void process_file_name(const char*name, int lib_flag)
+static void process_file_name_literal(const char*name, int lib_flag)
 {
       if (strlen(name) > 4 && strcasecmp(".sft", name+strlen(name)-4) == 0) {
 	    fprintf(stderr, "SFT files are deprecated. Please pass the VPI module instead.\n");
@@ -700,6 +693,91 @@ void process_file_name(const char*name, int lib_flag)
 	    if (lib_flag)
 		  fprintf(iconfig_file,"library_file:%s\n", name);
       }
+}
+
+#ifdef __MINGW32__
+static int has_wildcards(const char*name)
+{
+      return strchr(name, '*') || strchr(name, '?');
+}
+
+static void process_file_name_wildcard(const char*name, int lib_flag)
+{
+      WIN32_FIND_DATAA fdata;
+      HANDLE hfind;
+      char*find_pattern = strdup(name);
+      const char*slash1;
+      const char*slash2;
+      const char*slash;
+      size_t prefix_len;
+
+      if (!find_pattern) {
+	    process_file_name_literal(name, lib_flag);
+	    return;
+      }
+
+      convert_to_MS_path(find_pattern);
+      hfind = FindFirstFileA(find_pattern, &fdata);
+      if (hfind == INVALID_HANDLE_VALUE) {
+	    free(find_pattern);
+	    process_file_name_literal(name, lib_flag);
+	    return;
+      }
+
+      slash1 = strrchr(name, '/');
+      slash2 = strrchr(name, '\\');
+      if (!slash1)
+	    slash = slash2;
+      else if (!slash2)
+	    slash = slash1;
+      else
+	    slash = (slash1 > slash2)? slash1 : slash2;
+
+      prefix_len = slash? (size_t)(slash-name+1) : 0;
+
+      do {
+	    char*path;
+	    size_t path_len;
+
+	      /* Only accept regular file candidates; skip directories. */
+	    if (fdata.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY)
+		  continue;
+
+	    path_len = prefix_len + strlen(fdata.cFileName) + 1;
+	    path = malloc(path_len);
+	    if (!path)
+		  continue;
+
+	    if (prefix_len > 0)
+		  memcpy(path, name, prefix_len);
+	    strcpy(path + prefix_len, fdata.cFileName);
+
+	    process_file_name_literal(path, lib_flag);
+	    free(path);
+      } while (FindNextFileA(hfind, &fdata));
+
+      FindClose(hfind);
+      free(find_pattern);
+}
+#endif
+
+/*
+ * This function is called while processing a file name in a command
+ * file, or a file name on the command line. Look to see if there is a
+ * .sft or .vpi suffix, and if so pass that as a sys_func or module
+ * file. Otherwise, it is a Verilog source file to be written into the
+ * file list.
+ */
+void process_file_name(const char*name, int lib_flag)
+{
+#ifdef __MINGW32__
+      if (has_wildcards(name)) {
+	    process_file_name_wildcard(name, lib_flag);
+	    return;
+      }
+#endif
+
+      process_file_name_literal(name, lib_flag);
 }
 
 static int process_generation(const char*name)
