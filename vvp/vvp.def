@@ -55,6 +55,7 @@ vvp_run_proc
 vvp_run_after
 vvp_get_value
 vvp_set_value
+vvp_get_simtime_ps
 vvp_set_stop_is_finish
 vvp_set_quiet_flag
 vvp_set_verbose_flag

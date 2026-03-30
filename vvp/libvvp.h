@@ -12,6 +12,7 @@ extern "C" {
 #endif
 
 #include <stdbool.h>
+#include <stdint.h>
 #include "vpi_user.h"
 
 /* vvp_set_stop_is_finish(true, 0) is equivalent to vvp's "-n" option.
@@ -92,6 +93,13 @@ extern int vvp_get_value(const char*name, int format, p_vpi_value value);
  * Returns 1 on success, 0 on failure.
  */
 extern int vvp_set_value(const char*name, p_vpi_value value, PLI_INT32 flags);
+
+/* Get current simulation time in picoseconds.
+ *
+ * The returned value starts from 0 and monotonically increases with
+ * simulation progress. Unit is always ps.
+ */
+extern int64_t vvp_get_simtime_ps(void);
 
 /* vpip_load_module(module_name) may be called after vvp_init() and before
  * vvp_run() to load and initialise a VPI module. It is equivalent to

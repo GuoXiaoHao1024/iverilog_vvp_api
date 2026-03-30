@@ -30,6 +30,8 @@ const char COPYRIGHT[] =
 # include  <cstring>
 # include  <unistd.h>
 # include  <cassert>
+# include  <cstdint>
+# include  <climits>
 
 #if defined(HAVE_SYS_RESOURCE_H)
 # include  <sys/time.h>
@@ -613,4 +615,28 @@ int vvp_set_value(const char* name, p_vpi_value value, PLI_INT32 flags)
 	vpi_put_value(obj, value, 0, flags);
 	vpi_mode_flag = save_mode;
 	return 1;
+}
+
+int64_t vvp_get_simtime_ps(void)
+{
+	uint64_t simtime = (uint64_t) schedule_simtime();
+	int precision = vpip_get_time_precision();
+	int shift = precision + 12;
+
+	if (shift > 0) {
+		for (int idx = 0; idx < shift; idx += 1) {
+			if (simtime > (uint64_t)LLONG_MAX / 10)
+				return LLONG_MAX;
+			simtime *= 10;
+		}
+	} else if (shift < 0) {
+		for (int idx = 0; idx < -shift; idx += 1) {
+			simtime /= 10;
+		}
+	}
+
+	if (simtime > (uint64_t)LLONG_MAX)
+		return LLONG_MAX;
+
+	return (int64_t)simtime;
 }
