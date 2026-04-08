@@ -453,7 +453,6 @@ void vvp_destroy_run_var(void* var)
 
 int vvp_run_before(const char *design_path, void* var)
 {
-	printf("vvp_run_pre\n");
 	struct vvp_run_var* run_var = (struct vvp_run_var*) var;
 	// struct rusage cycles[3];
 	int ret_cd;
